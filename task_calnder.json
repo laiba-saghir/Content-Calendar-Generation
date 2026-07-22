@@ -1,0 +1,834 @@
+{
+  "name": "task_calnder",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 📋 Content Calendar Generator\nRuns once daily.\n1. Reads topics from Google Sheets\n2. Picks one topic at random\n3. Generates LinkedIn / X / Facebook drafts\n4. Saves drafts to a Google Sheet\n5. Emails the drafts for review\n6. Logs any errors to a separate sheet + email alert\n\n**Before activating:** set your Google Sheets IDs, OpenAI credential, and destination email in the nodes below (see docs).",
+        "height": 260,
+        "width": 380,
+        "color": 6
+      },
+      "id": "8a07bb44-9c4f-4bc4-bda1-8f64cdb330d2",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 1. TRIGGER + SOURCE DATA\nCron fires daily → read the Topics sheet.",
+        "height": 200,
+        "width": 460,
+        "color": 4
+      },
+      "id": "c735e82e-38cc-49bc-ba43-e1170f97e06b",
+      "name": "Section: Trigger and Source",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 2. CONTENT GENERATION\nOne topic → three platform-specific drafts in parallel.",
+        "height": 460,
+        "width": 460,
+        "color": 5
+      },
+      "id": "590587f5-7264-4555-bba6-d0064b0f5e51",
+      "name": "Section: Content Generation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        784,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 3. SAVE + DISTRIBUTE\nMerge drafts → append to sheet → email for review.",
+        "height": 200,
+        "width": 620,
+        "color": 3
+      },
+      "id": "24dccdc9-9bd9-439b-8f57-67c4db756843",
+      "name": "Section: Save and Distribute",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1280,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 4. ERROR HANDLING\nCatches: (a) uncaught workflow crashes via Error Trigger, (b) handled failures from Read/Save/Email nodes via their error outputs. Logs to sheet + sends alert email.",
+        "height": 220,
+        "width": 620,
+        "color": 2
+      },
+      "id": "e6d88348-8728-4155-a759-668d5341eb00",
+      "name": "Section: Error Handling",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        848
+      ]
+    },
+    {
+      "parameters": {
+        "triggerTimes": {
+          "item": [
+            {
+              "hour": 9
+            }
+          ]
+        }
+      },
+      "id": "e1de7890-9619-40bb-99ce-a401119a07cd",
+      "name": "Daily Cron Trigger",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [
+        48,
+        464
+      ],
+      "notes": "Fires once a day at 09:00 server time. Change the hour/minute to suit your posting schedule."
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1rj9WB1Sd2poOQNnGbPpQujfhWZ1XdFNcIBTP4yN-VOw",
+          "mode": "list",
+          "cachedResultName": "topics_template",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1rj9WB1Sd2poOQNnGbPpQujfhWZ1XdFNcIBTP4yN-VOw/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 2069145650,
+          "mode": "list",
+          "cachedResultName": "topics_template.csv",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1rj9WB1Sd2poOQNnGbPpQujfhWZ1XdFNcIBTP4yN-VOw/edit#gid=2069145650"
+        },
+        "options": {}
+      },
+      "id": "e1cd2514-eb47-4600-a0a1-1df057bdde6a",
+      "name": "Read Content Topics",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        272,
+        464
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "rvRjo7iimhekiML7",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "notes": "Reads all rows from the 'Topics' tab of the Topics sheet. Expected columns: Topic, Category, Notes."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Pick one topic row at random from the incoming items\nconst topics = $input.all();\n\nif (topics.length === 0) {\n  throw new Error('No topics found in the Topics sheet. Add at least one row before running this workflow.');\n}\n\nconst randomIndex = Math.floor(Math.random() * topics.length);\nconst selected = topics[randomIndex].json;\n\nreturn [\n  {\n    json: {\n      topic: selected.Topic || selected.topic || '',\n      category: selected.Category || selected.category || '',\n      notes: selected.Notes || selected.notes || ''\n    }\n  }\n];"
+      },
+      "id": "b0c9f19f-e225-4af0-9e2f-d6c8e156f873",
+      "name": "Random Topic Selector",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        464,
+        464
+      ],
+      "notes": "Picks a single random row from all topics returned by the sheet read. Throws (caught by error branch) if the sheet came back empty."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-topic",
+              "name": "topic",
+              "type": "string",
+              "value": "={{ $json.topic }}"
+            },
+            {
+              "id": "assign-postdate",
+              "name": "postDate",
+              "type": "string",
+              "value": "={{ $now.toFormat('yyyy-MM-dd') }}"
+            },
+            {
+              "id": "assign-status",
+              "name": "status",
+              "type": "string",
+              "value": "Draft"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5975b0a0-44be-4bfe-b5a6-c26d8fc8cf6f",
+      "name": "Build Base Entry",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        672,
+        464
+      ],
+      "notes": "Establishes the shared fields (Topic, Post Date, Status = Draft) that every platform post will carry into the calendar sheet."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer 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"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: \"llama-3.3-70b-versatile\", messages: [ { role: \"system\", content: \"You are a professional LinkedIn content writer. Write in a polished, thought-leadership tone.\" }, { role: \"user\", content: \"Write a LinkedIn post between 150 and 250 words about the following topic: \" + $json.topic + \"\\n\\nRequirements:\\n- Strong opening hook (1-2 sentences)\\n- 2-3 short paragraphs with line breaks for readability\\n- End with a question or call-to-action\\n- Add 3-5 relevant hashtags at the end\\n- Word count must be between 150 and 250 words\" } ] }) }}",
+        "options": {}
+      },
+      "id": "7739d237-71a8-4a8f-b87e-707bd8d829b8",
+      "name": "Generate LinkedIn Post",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        912,
+        272
+      ],
+      "notes": "150-250 word LinkedIn draft via the free Groq API. Auth is a manual header (no saved credential) - replace YOUR_GROQ_API_KEY in the Authorization header value with your real key from console.groq.com."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer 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"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: \"llama-3.3-70b-versatile\", messages: [ { role: \"system\", content: \"You are a sharp, concise social media copywriter for X (Twitter).\" }, { role: \"user\", content: \"Write a single X (Twitter) post about the following topic: \" + $json.topic + \"\\n\\nRequirements:\\n- Absolute hard maximum of 280 characters, including hashtags and spaces\\n- Punchy and attention-grabbing\\n- 1-2 relevant hashtags maximum\\n- No line breaks needed\\n- Return ONLY the post text, nothing else\" } ] }) }}",
+        "options": {}
+      },
+      "id": "c8860843-3526-473a-a6b1-5950cfce169e",
+      "name": "Generate X Post",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        912,
+        464
+      ],
+      "notes": "Max 280 character X/Twitter draft via the free Groq API. Auth is a manual header (no saved credential) - replace YOUR_GROQ_API_KEY with your real key."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer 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"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: \"llama-3.3-70b-versatile\", messages: [ { role: \"system\", content: \"You are a friendly, conversational Facebook community manager.\" }, { role: \"user\", content: \"Write a Facebook post between 80 and 150 words about the following topic: \" + $json.topic + \"\\n\\nRequirements:\\n- Warm, conversational tone\\n- At most 1 emoji\\n- End with a question that invites comments\\n- Word count must be between 80 and 150 words\" } ] }) }}",
+        "options": {}
+      },
+      "id": "6f4b205c-31dc-475e-9be8-16a68427edba",
+      "name": "Generate Facebook Post",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        912,
+        720
+      ],
+      "notes": "80-150 word Facebook draft via the free Groq API. Auth is a manual header (no saved credential) - replace YOUR_GROQ_API_KEY with your real key."
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineAll",
+        "options": {}
+      },
+      "id": "756f2911-fd99-4f6a-9288-c05d815c0a32",
+      "name": "Merge Platform Posts",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        1168,
+        464
+      ],
+      "notes": "Combines the three parallel generation branches into one list of 3 items (LinkedIn, X, Facebook, in that order)."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Turn the 3 generated posts into 3 rows ready for the Content Calendar sheet\nconst base = $('Build Base Entry').first().json;\nconst platforms = ['LinkedIn', 'X', 'Facebook'];\nconst items = $input.all();\n\nreturn items.map((item, i) => {\n  const content =\n    item.json.candidates?.[0]?.content?.parts?.[0]?.text ||\n    item.json.choices?.[0]?.message?.content ||\n    item.json.message?.content ||\n    item.json.text ||\n    item.json.content ||\n    '';\n\n  return {\n    json: {\n      Topic: base.topic,\n      Platform: platforms[i] || 'Unknown',\n      PostDate: base.postDate,\n      Status: base.status,\n      Content: content.trim(),\n      CharCount: content.trim().length\n    }\n  };\n});"
+      },
+      "id": "f1bfd21f-c998-4d05-b02d-6787e78b68ca",
+      "name": "Format Calendar Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1392,
+        464
+      ],
+      "notes": "Assembles the final row shape (Topic, Platform, Post Date, Status, Content, CharCount) for each of the 3 platform posts. Relies on Merge preserving branch order."
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1NLx75FcU8GD5GwnJcLDqWkKr9YZMxdIXspeGnEfUDLA",
+          "mode": "list",
+          "cachedResultName": "generated_posts_template",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1NLx75FcU8GD5GwnJcLDqWkKr9YZMxdIXspeGnEfUDLA/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1117261689,
+          "mode": "list",
+          "cachedResultName": "generated_posts_template.csv",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1NLx75FcU8GD5GwnJcLDqWkKr9YZMxdIXspeGnEfUDLA/edit#gid=1117261689"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Topic": "={{ $json.Topic }}",
+            "Platform": "={{ $json.Platform }}",
+            "Post Date": "={{ $json.PostDate }}",
+            "Content": "={{ $json.Content }}",
+            "Status": "={{ $json.Status }}",
+            "CharCount": "={{ $json.CharCount }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Topic",
+              "displayName": "Topic",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Platform",
+              "displayName": "Platform",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Post Date",
+              "displayName": "Post Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Content",
+              "displayName": "Content",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "CharCount",
+              "displayName": "CharCount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "1d9fba8b-9114-4429-a2c3-efd17262322e",
+      "name": "Save to Content Calendar",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1600,
+        464
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "rvRjo7iimhekiML7",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "notes": "Appends the 3 generated rows to the 'Generated Posts' tab. Columns must match: Topic, Platform, Post Date, Status, Content, CharCount."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build one HTML email that shows all 3 drafts together for review\nconst rows = $input.all().map(i => i.json);\nconst topic = rows[0]?.Topic || '';\nconst date = rows[0]?.PostDate || '';\n\nlet html = `<h2>Content Calendar Draft Review</h2>`;\nhtml += `<p><b>Topic:</b> ${topic}<br><b>Post Date:</b> ${date}<br><b>Status:</b> Draft</p><hr>`;\n\nfor (const r of rows) {\n  html += `<h3>${r.Platform}</h3>`;\n  html += `<p>${String(r.Content).replace(/\\n/g, '<br>')}</p>`;\n  html += `<p><i>Length: ${r.CharCount} characters</i></p><hr>`;\n}\n\nreturn [\n  {\n    json: {\n      subject: `Content Draft Review - ${topic} - ${date}`,\n      html\n    }\n  }\n];"
+      },
+      "id": "94aae087-ec84-4ea4-9b75-2dd52b91292c",
+      "name": "Build Email Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1824,
+        464
+      ],
+      "notes": "Combines all 3 saved rows into a single review email body."
+    },
+    {
+      "parameters": {
+        "sendTo": "laibasaghir566@gmail.com",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "b5aef478-fdf1-43c2-bbe9-e444d60798f8",
+      "name": "Send Review Draft Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2048,
+        384
+      ],
+      "webhookId": "4dbe2b2d-de88-42f2-bf57-ebe3f11d8189",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "XUtEh4ZHIK6Qkh2J",
+          "name": "Gmail account 2"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "notes": "Sends the combined draft as an HTML email for manual review before publishing."
+    },
+    {
+      "parameters": {},
+      "id": "09c83f12-d0e9-4496-a0be-f9a68a3f4885",
+      "name": "Workflow Success",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2272,
+        464
+      ],
+      "notes": "Marks a clean successful run. Visible as the final green node in the execution log."
+    },
+    {
+      "parameters": {},
+      "id": "a916e562-dad9-4fb7-9e06-5c588f673862",
+      "name": "On Workflow Error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        48,
+        992
+      ],
+      "notes": "Catches any uncaught exception anywhere in this workflow (e.g. the Code node throwing when no topics exist) and starts the error-handling branch."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalize error info from either the Error Trigger or a node's error output\nconst raw = $json;\nconst error = raw.error || raw;\n\nreturn [\n  {\n    json: {\n      Timestamp: new Date().toISOString(),\n      WorkflowName: $workflow.name,\n      NodeName: error?.node?.name || raw?.node?.name || 'Unknown',\n      ErrorMessage: error?.message || raw?.message || JSON.stringify(raw),\n      ExecutionId: $execution.id\n    }\n  }\n];"
+      },
+      "id": "445bf4cd-a218-4cbe-b9e7-c3598782a6ab",
+      "name": "Format Error Log",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        272,
+        992
+      ],
+      "notes": "Turns whatever error payload arrives (from Error Trigger or a node's error output) into a consistent log row."
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1M4_S8Iwff9LsJtzWFHtw8ACZ-OTHg8cp2PqewL701JY",
+          "mode": "list",
+          "cachedResultName": "execution_logs_template",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1M4_S8Iwff9LsJtzWFHtw8ACZ-OTHg8cp2PqewL701JY/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 2050287467,
+          "mode": "list",
+          "cachedResultName": "execution_logs_template.csv",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1M4_S8Iwff9LsJtzWFHtw8ACZ-OTHg8cp2PqewL701JY/edit#gid=2050287467"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Timestamp": "={{ $json.Timestamp }}",
+            "WorkflowName": "={{ $json.WorkflowName }}",
+            "NodeName": "={{ $json.NodeName }}",
+            "ErrorMessage": "={{ $json.ErrorMessage }}",
+            "ExecutionId": "={{ $json.ExecutionId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "WorkflowName",
+              "displayName": "WorkflowName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "NodeName",
+              "displayName": "NodeName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ErrorMessage",
+              "displayName": "ErrorMessage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ExecutionId",
+              "displayName": "ExecutionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "ba95e96e-6e3f-46e4-ad3f-3b2c6899785b",
+      "name": "Log Error to Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        464,
+        992
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "rvRjo7iimhekiML7",
+          "name": "Google Sheets account"
+        }
+      },
+      "notes": "Appends a row to the 'Execution Logs' tab: Timestamp, WorkflowName, NodeName, ErrorMessage, ExecutionId."
+    },
+    {
+      "parameters": {
+        "sendTo": "laibasaghir566@gmail.com",
+        "subject": "=n8n Workflow Error - Content Calendar Generator ({{ $json.Timestamp }})",
+        "message": "=<h3>Workflow run failed</h3><p><b>Node:</b> {{ $json.NodeName }}</p><p><b>Error:</b> {{ $json.ErrorMessage }}</p><p><b>Execution ID:</b> {{ $json.ExecutionId }}</p>",
+        "options": {}
+      },
+      "id": "80548019-f132-46ba-b616-d684b2a8a130",
+      "name": "Send Error Alert",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        672,
+        992
+      ],
+      "webhookId": "a14795f3-6f5c-483c-9f4b-9173e9998ff8",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "XUtEh4ZHIK6Qkh2J",
+          "name": "Gmail account 2"
+        }
+      },
+      "notes": "Immediate email alert so a failed run doesn't go unnoticed."
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Daily Cron Trigger": {
+      "main": [
+        [
+          {
+            "node": "Read Content Topics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Content Topics": {
+      "main": [
+        [
+          {
+            "node": "Random Topic Selector",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Error Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Random Topic Selector": {
+      "main": [
+        [
+          {
+            "node": "Build Base Entry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Base Entry": {
+      "main": [
+        [
+          {
+            "node": "Generate LinkedIn Post",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Generate X Post",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Generate Facebook Post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate LinkedIn Post": {
+      "main": [
+        [
+          {
+            "node": "Merge Platform Posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate X Post": {
+      "main": [
+        [
+          {
+            "node": "Merge Platform Posts",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Platform Posts": {
+      "main": [
+        [
+          {
+            "node": "Format Calendar Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Calendar Rows": {
+      "main": [
+        [
+          {
+            "node": "Save to Content Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to Content Calendar": {
+      "main": [
+        [
+          {
+            "node": "Build Email Summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Error Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Email Summary": {
+      "main": [
+        [
+          {
+            "node": "Send Review Draft Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Review Draft Email": {
+      "main": [
+        [
+          {
+            "node": "Workflow Success",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Error Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "On Workflow Error": {
+      "main": [
+        [
+          {
+            "node": "Format Error Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Error Log": {
+      "main": [
+        [
+          {
+            "node": "Log Error to Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Error to Sheet": {
+      "main": [
+        [
+          {
+            "node": "Send Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "5fe188fa-47a7-497a-804b-38789b4b9822",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "f4292d1e5938f657e5972c649aec3ae5fe44fc42f8e6c323714fae9971ea5a40"
+  },
+  "nodeGroups": [],
+  "id": "bKaxg26mH2epeJc0",
+  "tags": [
+    {
+      "updatedAt": "2026-07-21T08:42:01.978Z",
+      "createdAt": "2026-07-21T08:42:01.978Z",
+      "id": "JGdhC8TxezVpLLmy",
+      "name": "content-marketing"
+    },
+    {
+      "updatedAt": "2026-07-21T08:42:02.008Z",
+      "createdAt": "2026-07-21T08:42:02.008Z",
+      "id": "pLkxj2T4109EukyQ",
+      "name": "daily-automation"
+    }
+  ]
+}
